@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and role-based access control.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["Compliance Officer", "CFO", "Board"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "ComplianceMaster": {
+      "title": "Compliance Master",
+      "description": "Stores compliance definitions (form code, name, regulator, frequency, risk level, due date offset).",
+      "type": "object",
+      "properties": {
+        "regulator": { "type": "string" },
+        "formCode": { "type": "string" },
+        "formName": { "type": "string" },
+        "complianceType": { "type": "string", "enum": ["Periodic", "Event-based"] },
+        "frequency": { "type": "string", "enum": ["Monthly", "Quarterly", "Annual", "N/A"] },
+        "dueDayOffset": { "type": "integer", "description": "Days after period end when compliance is due" },
+        "riskLevel": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "active": { "type": "boolean" },
+        "description": { "type": "string" }
+      },
+      "required": ["regulator", "formCode", "formName", "complianceType", "riskLevel", "active"]
+    },
+    "ComplianceCalendar": {
+      "title": "Compliance Calendar",
+      "description": "Auto-generated entries with calculated due dates for each compliance period.",
+      "type": "object",
+      "properties": {
+        "masterId": { "type": "string" },
+        "financialYear": { "type": "string", "description": "e.g., 2025-2026" },
+        "period": { "type": "string", "description": "e.g., Q1, April, Annual" },
+        "dueDate": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["Pending", "Filed", "Overdue"] },
+        "delayDays": { "type": "integer" },
+        "filedDate": { "type": "string", "format": "date-time" },
+        "escalationLevel": { "type": "integer", "default": 0 },
+        "eventTriggerDate": { "type": "string", "format": "date-time", "description": "For event-based compliance" }
+      },
+      "required": ["masterId", "financialYear", "dueDate", "status"]
+    },
+    "RiskEscalationMatrix": {
+      "title": "Risk Escalation Matrix",
+      "description": "Defines escalation thresholds and responsible roles based on delay days.",
+      "type": "object",
+      "properties": {
+        "delayDaysMin": { "type": "integer" },
+        "delayDaysMax": { "type": "integer" },
+        "escalationRole": { "type": "string" },
+        "notificationTemplate": { "type": "string" }
+      },
+      "required": ["delayDaysMin", "delayDaysMax", "escalationRole"]
+    },
+    "DocumentRepository": {
+      "title": "Document Repository",
+      "description": "Tracks uploaded files with version history and audit trail.",
+      "type": "object",
+      "properties": {
+        "calendarId": { "type": "string" },
+        "documentType": { "type": "string", "enum": ["Acknowledgement", "Challan", "Return", "SRN", "Other"] },
+        "fileUrl": { "type": "string" },
+        "fileName": { "type": "string" },
+        "uploadedBy": { "type": "string" },
+        "uploadedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "integer" }
+      },
+      "required": ["calendarId", "documentType", "fileUrl", "uploadedBy", "uploadedAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Log all actions: compliance creation, status updates, document uploads, escalations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "complianceId": { "type": "string" },
+        "oldValue": { "type": "object" },
+        "newValue": { "type": "object" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "deleted": { "type": "boolean", "default": false }
+      },
+      "required": ["userId", "action", "timestamp"]
+    }
+  },
+  "firestore": {
+    "users": { "schema": "User", "description": "User profiles and roles" },
+    "compliance_master": { "schema": "ComplianceMaster", "description": "Compliance definitions" },
+    "compliance_calendar": { "schema": "ComplianceCalendar", "description": "Compliance instances" },
+    "risk_escalation_matrix": { "schema": "RiskEscalationMatrix", "description": "Escalation rules" },
+    "document_repository": { "schema": "DocumentRepository", "description": "Uploaded documents" },
+    "audit_log": { "schema": "AuditLog", "description": "Audit trail" }
+  }
+}

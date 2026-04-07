@@ -1,0 +1,158 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: uid
+// Fields:
+//   - uid: string (required)
+//   - email: string (required, email format)
+//   - displayName: string (optional)
+//   - role: string (required, enum: ['Compliance Officer', 'CFO', 'Board'])
+//   - createdAt: string (required, iso-8601)
+//
+// Collection: compliance_master
+// Document ID: auto-generated
+// Fields:
+//   - regulator: string (required)
+//   - formCode: string (required)
+//   - formName: string (required)
+//   - complianceType: string (required, enum: ['Periodic', 'Event-based'])
+//   - frequency: string (required, enum: ['Monthly', 'Quarterly', 'Annual', 'N/A'])
+//   - dueDayOffset: number (required)
+//   - riskLevel: string (required, enum: ['Low', 'Medium', 'High', 'Critical'])
+//   - active: bool (required)
+//
+// Collection: compliance_calendar
+// Document ID: auto-generated
+// Fields:
+//   - masterId: string (required)
+//   - financialYear: string (required, e.g., '2025-2026')
+//   - period: string (required)
+//   - dueDate: string (required, iso-8601)
+//   - status: string (required, enum: ['Pending', 'Filed', 'Overdue'])
+//   - delayDays: number (required)
+//   - filedDate: string (optional, iso-8601)
+//   - escalationLevel: number (required)
+//   - eventTriggerDate: string (optional, iso-8601)
+//
+// Collection: document_repository
+// Document ID: auto-generated
+// Fields:
+//   - calendarId: string (required)
+//   - documentType: string (required, enum: ['Acknowledgement', 'Challan', 'Return', 'SRN', 'Other'])
+//   - fileUrl: string (required, url format)
+//   - fileName: string (required)
+//   - uploadedBy: string (required, uid)
+//   - uploadedAt: string (required, iso-8601)
+//   - version: number (required)
+//
+// Collection: audit_log
+// Document ID: auto-generated
+// Fields:
+//   - userId: string (required, uid)
+//   - action: string (required)
+//   - complianceId: string (optional)
+//   - oldValue: map (optional)
+//   - newValue: map (optional)
+//   - timestamp: string (required, iso-8601)
+//   - deleted: bool (required)
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isRole(role) {
+      return isAuthenticated() && getUserData().role == role;
+    }
+
+    function isAdmin() {
+      return request.auth.token.email == "automationaudittech@gmail.com" || isRole('Compliance Officer');
+    }
+
+    function isCFO() {
+      return isRole('CFO');
+    }
+
+    function isBoard() {
+      return isRole('Board');
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.auth.uid == userId && 
+                      hasOnlyAllowedFields(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+                      request.resource.data.role == 'Board'; // Default role for self-signup
+      allow update: if isAdmin(); // Only admins can change roles
+    }
+
+    // Compliance Master
+    match /compliance_master/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // Compliance Calendar
+    match /compliance_calendar/{id} {
+      allow read: if isAuthenticated();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || isCFO(); // CFO can manage escalations
+    }
+
+    // Document Repository
+    match /document_repository/{id} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin();
+      allow update, delete: if false; // Documents are immutable for audit trail
+    }
+
+    // Audit Log
+    match /audit_log/{id} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if false; // Audit logs are immutable
+    }
+
+    // Risk Escalation Matrix
+    match /risk_escalation_matrix/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+    
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
